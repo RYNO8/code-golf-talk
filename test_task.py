@@ -1,50 +1,13 @@
-#!/bin/bash
-
-# Debug script for any task - shows input, expected, and got results side by side
-# Usage: ./debug_task.sh <task_number>
-# Example: ./debug_task.sh 5
-# Colors non-zero numbers for better visualization
-# Automatically tests ALL datasets (train, test, arc-gen)
-
-# =============================================================================
-# CONFIGURATION - Edit these paths as needed
-# =============================================================================
-TEST_DATA_FOLDER="data/"
-SOLUTION_FOLDER="."
-FUNCTION_NAME="p"
-# =============================================================================
-
-if [[ $# -eq 0 ]]; then
-    echo "Usage: $0 <task_number>"
-    echo "Example: $0 5"
-    echo ""
-    echo "Configuration:"
-    echo "  Test data folder: $TEST_DATA_FOLDER"
-    echo "  Solution folder:  $SOLUTION_FOLDER"
-    echo "  Function name:    $FUNCTION_NAME"
-    echo ""
-    echo "Note: Automatically tests ALL datasets (train, test, arc-gen)"
-    echo "      Shows detailed view for first 3 tests + any failures"
-    exit 1
-fi
-
-task_num=$1
-task_padded=$(printf '%03d' $task_num)
-
-echo "Task${task_padded} Debug - Testing ALL datasets"
-echo "=============================================="
-
-python3 -c "
 import json
 import sys
 import copy
-import numpy as np
+import sys
 
-task_num = '$task_num'
-task_padded = '$(printf '%03d' $task_num)'
-test_data_folder = '$TEST_DATA_FOLDER'
-solution_folder = '$SOLUTION_FOLDER'
-function_name = '$FUNCTION_NAME'
+task_padded = sys.argv[1]
+test_data_folder = './data'
+solution_folder = '.'
+# solution_folder = './mysolutions'
+function_name = 'p'
 
 # ANSI color codes - mapping based on ARC color palette
 def colorize(s):
@@ -75,16 +38,16 @@ def colorize(s):
     return result
 
 try:
-    solution = open(f'{solution_folder}/task{task_padded}.py').read()
+    solution = open(f'{solution_folder}/{task_padded}.py').read()
 except FileNotFoundError:
-    print(f'Error: {solution_folder}/task{task_padded}.py not found')
+    print(f'Error: {solution_folder}/{task_padded}.py not found')
     sys.exit(1)
 
 try:
-    with open(f'{test_data_folder}/task{task_padded}.json') as f:
+    with open(f'{test_data_folder}/{task_padded}.json') as f:
         data = json.load(f)
 except FileNotFoundError:
-    print(f'Error: {test_data_folder}/task{task_padded}.json not found')
+    print(f'Error: {test_data_folder}/{task_padded}.json not found')
     sys.exit(1)
 
 # Test all datasets
@@ -107,7 +70,7 @@ for ds_name in datasets:
     MAX_GRID_SHOW=10
     grid_show_cnt = 0
 
-    print(f'\\n=== {ds_name.upper()} DATASET ({ds_total} tests) ===')
+    print(f'\n=== {ds_name.upper()} DATASET ({ds_total} tests) ===')
 
     for test_idx in range(ds_total):
         if 0 <= MAX_TESTS <= cnt: break
@@ -121,25 +84,23 @@ for ds_name in datasets:
 
         try:
             # Call the function dynamically by name on the copy
-            exec(solution+f'\\nresult={function_name}({inp_copy})')
+            exec(solution+f'\nresult={function_name}({inp_copy})')
             result = globals()['result']
             result = json.dumps(result)
-            result = result.replace('true', '1').replace('false', '0')
             result = json.loads(result)
 
             # Check if result matches expected
-            test_passed = np.array_equal(np.array(result), np.array(expected))
+            test_passed = result == expected
             if test_passed:
                 ds_passed += 1
                 total_passed += 1
-
             total_tests += 1
 
             # Show detailed output for first 3 tests OR any failures
             show_details = test_idx < 3
 
             if show_details:
-                print(f'\\n--- Test {test_idx + 1} ---')
+                print(f'\n--- Test {test_idx + 1} ---')
 
                 # Handle different grid dimensions
                 h_inp = len(original_inp)
@@ -178,23 +139,25 @@ for ds_name in datasets:
 
                     print(f'{inp_padded} | {exp_padded} | {got_colored} {match_indicator}')
 
-            # Show pass/fail status
-            status_color = '\033[92m' if test_passed else '\033[91m'
-            status_text = '✓ PASS' if test_passed else '✗ FAIL'
-            print(f'Test {test_idx + 1}: {status_color}{status_text}\033[0m')
+            if not test_passed:
+                exit(0)
 
         except Exception as e:
-            print(f'\\nTest {test_idx + 1}: \033[91m✗ ERROR\033[0m - {str(e)}')
+            print(f'\nTest {test_idx + 1}: \033[91m✗ ERROR\033[0m - {str(e)}')
             total_tests += 1
+            print("Input:", inp_copy)
+            print("Result:", result)
+            print("Expected:", expected)
+            exit(0)
 
     # Dataset summary
     ds_pct = ds_passed/ds_total*100 if ds_total > 0 else 0
     ds_color = '\033[92m' if ds_passed == ds_total else '\033[91m'
-    print(f'\\n{ds_name.upper()} Summary: {ds_color}{ds_passed}/{ds_total} ({ds_pct:.1f}%)\033[0m')
+    print(f'\n{ds_name.upper()} Summary: {ds_color}{ds_passed}/{ds_total} ({ds_pct:.1f}%)\033[0m')
     all_results[ds_name] = (ds_passed, ds_total)
 
 # Overall summary
-print(f'\\n=== OVERALL SUMMARY ===')
+print(f'\n=== OVERALL SUMMARY ===')
 for ds_name, (passed, total) in all_results.items():
     pct = passed/total*100 if total > 0 else 0
     color = '\033[92m' if passed == total else '\033[91m'
@@ -202,5 +165,4 @@ for ds_name, (passed, total) in all_results.items():
 
 total_pct = total_passed/total_tests*100 if total_tests > 0 else 0
 overall_color = '\033[92m' if total_passed == total_tests else '\033[91m'
-print(f'\\nTotal: {overall_color}{total_passed}/{total_tests} ({total_pct:.1f}%)\033[0m')
-"
+print(f'\nTotal: {overall_color}{total_passed}/{total_tests} ({total_pct:.1f}%)\033[0m')
